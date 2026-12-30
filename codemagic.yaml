@@ -1,0 +1,36 @@
+workflows:
+  jinsb-zh:
+    name: jinsb 汉化编译
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    scripts:
+      - name: 汉化
+        script: |
+          python3 - <<'PY'
+          import pathlib
+          subs=[('@"Tweaks"','@"插件"'),('@"Sources"','@"插件源"'),('@"Built in"','@"内置"'),('@"From sources"','@"来自插件源"'),('@"Settings"','@"设置"'),('@" · Settings"','@" · 设置"'),('@"Remove"','@"移除"'),('@"Cancel"','@"取消"'),('@"Add a source"','@"添加插件源"'),('@"Add"','@"添加"'),('@"Not installed"','@"未安装"'),('@"Not added"','@"未添加"'),('@"Installed"','@"已安装"'),('@"Author"','@"作者"'),('@"No description."','@"暂无介绍。"'),('@"This source has no tweaks."','@"这个源里没有插件。"'),('A tweak from a source starts and stops with its switch. Swipe a row to remove it.','源里的插件随开关启停。左滑一行可移除。'),('Pull down to check the sources again. Swipe a source to remove it; its installed tweaks stay.','下拉重新检查插件源。左滑可移除源，已装的插件会保留。'),('The address of a source. Tweaks from a source work on SpringBoard like the built-in ones: add only sources you trust.','插件源地址。源里的插件和内置的一样在主屏幕上运行，只添加你信任的源。'),('The tweak is running. Its switch is in the Tweaks tab.','插件运行中，开关在「插件」页。'),('The tweak starts with the next Inject. Its switch is in the Tweaks tab.','插件将在下次注入时启动，开关在「插件」页。'),('Respring could not start.','注销无法启动。'),('The web content process ended before SpringBoard restarted.','主屏幕重启前网页进程已结束。'),('respring.html is missing from the app bundle.','应用包内缺少 respring.html。'),('@"Time format"','@"时间格式"'),('@"Date format"','@"日期格式"'),('@"Time size"','@"时间字号"'),('@"Date size"','@"日期字号"'),('@"Time weight"','@"时间字重"'),('@"Layout"','@"布局"'),('@"Text size"','@"文字大小"'),('@"Distance from the top"','@"距顶部距离"'),('@"Dock on the left"','@"Dock 放左侧"'),('@"Make room in the icon grid"','@"图标网格留出空位"'),('@"Width of the tap edge (pt)"','@"边缘点击宽度 (pt)"'),('@"Lowered by (% of the screen)"','@"下移比例 (% 屏幕)"'),('@"Return after (s)"','@"返回时间 (秒)"'),('@"Effect"','@"翻页特效"')]
+          for p in pathlib.Path('jinsb').glob('*.m'):
+              t=p.read_text()
+              for a,b in subs: t=t.replace(a,b)
+              p.write_text(t)
+          PY
+      - name: 编译打包
+        script: |
+          python3 tools/make_source.py source --inline jinsb/default_source.json
+          xcodebuild -project jinsb.xcodeproj -scheme jinsb -configuration Debug -sdk iphoneos -derivedDataPath build ARCHS=arm64e ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO build
+          APP=$(find build -name 'jinsb.app' -maxdepth 6 | head -1)
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          python3 - Payload/jinsb.app/jinsb <<'PY'
+          import sys,struct
+          p=sys.argv[1]; d=bytearray(open(p,'rb').read())
+          sub=struct.unpack_from('<I',d,8)[0]
+          struct.pack_into('<I',d,8,(sub & 0xff000000)|12); open(p,'wb').write(d)
+          PY
+          curl -sL -o ldid https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus8/ldid_macosx_arm64
+          chmod +x ldid
+          printf '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>get-task-allow</key><true/></dict></plist>' > ent.plist
+          ./ldid -Sent.plist Payload/jinsb.app/jinsb
+          zip -qr jinsb-zh.ipa Payload
+    artifacts:
+      - jinsb-zh.ipa
